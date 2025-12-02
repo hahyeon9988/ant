@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>자산 롤러코스터: 경제 보드 게임</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 커스텀 스타일 및 애니메이션 */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #e0f7fa; /* 밝은 아쿠아 배경 */
+            padding: 20px;
+        }
+
+        #game-container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+        }
+
+        /* 보드판 스타일 */
+        #board {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 4px;
+            margin-top: 20px;
+            position: relative;
+            border: 4px solid #00acc1; /* 청록색 테두리 */
+            border-radius: 8px;
+            padding: 4px;
+        }
+        
+        @media (max-width: 768px) {
+            #board {
+                grid-template-columns: repeat(4, 1fr); /* 모바일에서는 4열로 변경 */
+                gap: 3px;
+            }
+        }
+
+        .board-cell {
+            height: 90px;
+            border: 1px solid #b2ebf2;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 10px;
+            text-align: center;
+            background-color: #f7feff;
+            position: relative;
+            transition: background-color 0.3s, box-shadow 0.3s;
+            border-radius: 6px;
+            padding: 5px;
+            cursor: default;
+        }
+        
+        .board-cell:hover {
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+        }
+
+        /* 특수 칸 색상 */
+        .start { background-color: #ffb74d; } /* 시작/월급 */
+        .investment { background-color: #a5d6a7; } /* 투자 */
+        .tax { background-color: #ef9a9a; } /* 세금/지출 */
+        .loan { background-color: #ffe082; } /* 대출 */
+        .event { background-color: #90caf9; } /* 이벤트 */
+
+        /* 플레이어 말 (슬라이더) */
+        #player-slider {
+            width: 32px;
+            height: 32px;
+            background-color: #e53935; /* 강렬한 빨간색 */
+            border-radius: 50%;
+            position: absolute;
+            transition: transform 0.3s linear; /* 이동 애니메이션 속도 변경 (빠르게) */
+            z-index: 20;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+            font-size: 14px;
+        }
+        
+        /* 상태 영역 */
+        #status-area {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+        
+        .status-item {
+            text-align: center;
+            padding: 10px;
+            border-radius: 8px;
+            background-color: #fce4ec; /* 옅은 분홍색 배경 */
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+
+        .status-label {
+            font-size: 12px;
+            color: #4a4a4a;
+        }
+
+        .status-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: #d81b60; /* 진한 분홍색 */
+            display: block;
+            margin-top: 2px;
+        }
+        
+        /* 컨트롤 버튼 */
+        #controls button {
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 4px #00796b;
+            transform: translateY(0);
+        }
+
+        #controls button:active {
+            box-shadow: 0 1px #00796b;
+            transform: translateY(3px);
+        }
+        
+        /* 결과 애니메이션 */
+        #result-display {
+            min-height: 40px;
+            padding: 10px;
+            border-radius: 8px;
+            background-color: #ffecb3; /* 밝은 노란색 */
+            color: #5d4037;
+            text-align: center;
+            font-weight: 600;
+            font-size: 16px;
+            margin-top: 15px;
+            opacity: 0;
+            transform: scale(0.9);
+            will-change: opacity, transform;
+        }
+        
+        /* 실시간 애니메이션 효과 클래스 */
+        .animate-result {
+            animation: bounceInFadeOut 2.5s ease-in-out forwards;
+        }
+
+        @keyframes bounceInFadeOut {
+            0% { opacity: 0; transform: scale(0.8); }
+            10% { opacity: 1; transform: scale(1.05); } /* 크게 튀어나옴 */
+            20% { opacity: 1; transform: scale(1); }
+            80% { opacity: 1; }
+            100% { opacity: 0; transform: scale(0.9) translateY(-10px); }
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+    <div id="game-container" class="bg-white p-6 sm:p-8">
+        <h1 class="text-3xl font-extrabold text-center text-teal-600 mb-4">💰 자산 롤러코스터</h1>
+        <p class="text-center text-gray-500 mb-6">주사위를 굴려 자산을 관리하고 순자산을 극대화하세요!</p>
+        
+        <!-- 상태 표시 영역 -->
+        <div id="status-area" class="mb-6">
+            <div class="status-item">
+                <div class="status-label">현금 (Cash)</div>
+                <span id="cash" class="status-value">1,000</span>
+            </div>
+            <div class="status-item">
+                <div class="status-label">주식 (Qty / Price)</div>
+                <span id="stock-status" class="status-value">0 주 / 100</span>
+            </div>
+            <div class="status-item">
+                <div class="status-label">대출 (Loan)</div>
+                <span id="loan" class="status-value">0</span>
+            </div>
+            <div class="status-item col-span-3 sm:col-span-1 bg-yellow-100">
+                <div class="status-label">순자산 (Net Worth)</div>
+                <span id="net-worth" class="status-value text-green-700">1,000</span>
+            </div>
+            <div class="status-item col-span-3 sm:col-span-1">
+                <div class="status-label">현재 턴 (Turn)</div>
+                <span id="turn" class="status-value text-teal-600">1 / 20</span>
+            </div>
+        </div>
+        
+        <!-- 컨트롤 영역 -->
+        <div id="controls" class="text-center mb-6">
+            <button id="roll-dice-btn" class="bg-teal-500 hover:bg-teal-600 text-white font-bold py-3 px-6 rounded-lg text-lg">
+                주사위 굴리기 🎲
+            </button>
+        </div>
+        
+        <!-- 결과 애니메이션 표시 영역 -->
+        <div id="result-display" class="animate-result">게임 시작! 주사위를 굴려주세요.</div>
+        
+        <!-- 보드판 영역 -->
+        <div id="board">
+            <!-- JS로 보드 칸이 채워지고, 플레이어 말이 배치됩니다. -->
+            <div id="player-slider">말</div>
+        </div>
+    </div>
+
+    <script>
+        // --- 게임 상태 변수 ---
+        let player = {
+            cash: 1000,
+            stock: { qty: 0, price: 100 },
+            loan: 0,
+            position: 0, // 0부터 시작
+            turn: 1
+        };
+        const MAX_TURNS = 20;
+        const BOARD_SIZE = 24; 
+        let isMoving = false; // 말이 이동 중인지 확인하는 플래그
+        
+        // 보드 칸 정의 (총 24칸)
+        const boardLayout = [
+            { type: 'start', name: '시작 (월급)', effect: 250 }, // 0
+            { type: 'investment', name: '주식 매수 (1주)', action: 'buy' }, // 1
+            { type: 'basic', name: '평범한 날', effect: 0 }, // 2
+            { type: 'tax', name: '세금 납부', cost: 70 }, // 3
+            { type: 'investment', name: '주가 급등 (+30)', priceChange: 30 }, // 4
+            { type: 'event', name: '기회! 보너스 현금', cash: 150 }, // 5
+            
+            { type: 'basic', name: '뉴스 없음', effect: 0 }, // 6
+            { type: 'loan', name: '대출 관리 (이자)', interestRate: 0.01 }, // 7
+            { type: 'investment', name: '주식 매도 (1주)', action: 'sell' }, // 8
+            { type: 'tax', name: '생활비 지출', cost: 50 }, // 9
+            { type: 'investment', name: '주가 소폭 상승 (+10)', priceChange: 10 }, // 10
+            { type: 'event', name: '위기! 뜻밖의 지출', cash: -100 }, // 11
+            
+            { type: 'basic', name: '재정 계획', effect: 0 }, // 12
+            { type: 'investment', name: '주식 매수 (1주)', action: 'buy' }, // 13
+            { type: 'tax', name: '보험료 납부', cost: 30 }, // 14
+            { type: 'investment', name: '주가 하락 (-20)', priceChange: -20 }, // 15
+            { type: 'loan', name: '대출 상환 기회', effect: 'pay_loan' }, // 16
+            { type: 'event', name: '랜덤 이벤트', cash: 'random' }, // 17
+            
+            { type: 'basic', name: '재테크 공부', effect: 0 }, // 18
+            { type: 'investment', name: '주식 매도 (1주)', action: 'sell' }, // 19
+            { type: 'tax', name: '공과금 납부', cost: 40 }, // 20
+            { type: 'investment', name: '주가 급락 (-40)', priceChange: -40 }, // 21
+            { type: 'basic', name: '휴식', effect: 0 }, // 22
+            { type: 'start', name: '시작 (월급)', effect: 250 } // 23
+        ];
+        
+        // --- DOM 요소 ---
+        const boardEl = document.getElementById('board');
+        const sliderEl = document.getElementById('player-slider');
+        const cashEl = document.getElementById('cash');
+        const stockStatusEl = document.getElementById('stock-status');
+        const loanEl = document.getElementById('loan');
+        const netWorthEl = document.getElementById('net-worth');
+        const turnEl = document.getElementById('turn');
+        const rollBtn = document.getElementById('roll-dice-btn');
+        const resultDisplayEl = document.getElementById('result-display');
+        
+        // --- 함수 정의 ---
+
+        // 1. 보드판 초기화 및 생성
+        function initBoard() {
+            // 보드 칸 생성
+            boardLayout.forEach((cell, index) => {
+                const cellEl = document.createElement('div');
+                // 모바일 레이아웃에 맞춰 보드판의 인덱스를 조정
+                // 0, 1, 2, 3 (상단), 7, 11, 15, 19 (우측), 23, 22, 21, 20 (하단), 16, 12, 8, 4 (좌측)
+                
+                cellEl.className = `board-cell ${cell.type}`;
+                cellEl.id = `cell-${index}`;
+                
+                let detail = '';
+                if (cell.type === 'start') detail = `+$${cell.effect}`;
+                else if (cell.type === 'tax') detail = `-$${cell.cost}`;
+                else if (cell.priceChange) detail = `주가 ${cell.priceChange > 0 ? '+' : ''}${cell.priceChange}`;
+                else if (cell.action) detail = cell.action === 'buy' ? '매수' : '매도';
+                
+                cellEl.innerHTML = `<strong class="text-base">${index+1}</strong><br>${cell.name}<br><span class="text-xs text-gray-600">${detail}</span>`;
+                boardEl.appendChild(cellEl);
+            });
+            
+            updateStatus();
+            // 초기 위치는 cell-0의 중앙에 배치
+            // updateSliderPosition을 setTimeout으로 호출하여 모든 DOM 계산이 완료되기를 기다림
+            setTimeout(updateSliderPosition, 100); 
+        }
+
+        // 2. 주사위 굴리기
+        function rollDice() {
+            if (isMoving || player.turn > MAX_TURNS) {
+                return;
+            }
+            
+            isMoving = true;
+            rollBtn.disabled = true;
+            rollBtn.textContent = '...이동 중...';
+
+            const diceRoll = Math.floor(Math.random() * 6) + 1; // 1~6
+            displayResult(`🎲 주사위: ${diceRoll} 칸 이동!`);
+            
+            // 칸 이동 애니메이션 시작
+            animateMovement(diceRoll);
+        }
+        
+        // 3. 말 이동 애니메이션
+        function animateMovement(steps) {
+            let currentStep = 0;
+            const interval = 400; // 0.4초마다 이동 (부드러운 이동을 위해 시간을 늘림)
+
+            const move = () => {
+                if (currentStep < steps) {
+                    player.position = (player.position + 1) % BOARD_SIZE;
+                    updateSliderPosition();
+                    currentStep++;
+                    setTimeout(move, interval); // 다음 칸으로 이동
+                } else {
+                    // 이동 완료 후, 칸 효과 적용
+                    setTimeout(() => {
+                        applyCellEffect();
+                        isMoving = false;
+                        if (player.turn <= MAX_TURNS) {
+                            rollBtn.disabled = false;
+                            rollBtn.textContent = '주사위 굴리기 🎲';
+                        }
+                    }, interval); 
+                }
+            };
+            
+            move();
+        }
+
+        // 4. 슬라이더 위치 업데이트 (DOM 조작)
+        function updateSliderPosition() {
+            const targetCell = document.getElementById(`cell-${player.position}`);
+            if (targetCell) {
+                const x = targetCell.offsetLeft + (targetCell.offsetWidth / 2) - (sliderEl.offsetWidth / 2);
+                const y = targetCell.offsetTop + (targetCell.offsetHeight / 2) - (sliderEl.offsetHeight / 2);
+                
+                // CSS transform으로 위치 업데이트 (transition은 CSS에 정의됨)
+                sliderEl.style.transform = `translate(${x}px, ${y}px)`;
+            }
+        }
+        
+        // 5. 칸 효과 적용
+        function applyCellEffect() {
+            const cell = boardLayout[player.position];
+            let message = `${cell.name} 칸에 도착했습니다.`;
+            let stockPriceChange = 0;
+            let transactionAmount = 0;
+
+            switch (cell.type) {
+                case 'start':
+                    player.cash += cell.effect;
+                    message = `💼 ${cell.name}: 현금 +${cell.effect.toLocaleString()}을 받았습니다.`;
+                    break;
+                case 'investment':
+                    if (cell.action === 'buy') {
+                        if (player.cash >= player.stock.price) {
+                            player.cash -= player.stock.price;
+                            player.stock.qty += 1;
+                            message = `📈 주식 매수: 1주를 ${player.stock.price.toLocaleString()}에 매수했습니다.`;
+                        } else {
+                            message = `🚫 주식 매수 실패: 현금이 부족합니다. (필요: ${player.stock.price.toLocaleString()})`;
+                        }
+                    } else if (cell.action === 'sell') {
+                        if (player.stock.qty >= 1) {
+                            player.cash += player.stock.price;
+                            player.stock.qty -= 1;
+                            message = `📉 주식 매도: 1주를 ${player.stock.price.toLocaleString()}에 매도했습니다.`;
+                        } else {
+                            message = `🚫 주식 매도 실패: 보유한 주식이 없습니다.`;
+                        }
+                    } else if (cell.priceChange) {
+                        stockPriceChange = cell.priceChange;
+                        player.stock.price += stockPriceChange;
+                        // 주가는 10 미만으로 내려가지 않도록 보정
+                        if (player.stock.price < 10) player.stock.price = 10; 
+                        message = `📊 주가 변동: ${stockPriceChange > 0 ? '상승' : '하락'} (${stockPriceChange})! 현재 주가: ${player.stock.price.toLocaleString()}`;
+                    }
+                    break;
+                case 'tax':
+                    transactionAmount = cell.cost;
+                    player.cash -= transactionAmount;
+                    message = `🚨 ${cell.name}: 현금 -${transactionAmount.toLocaleString()} 지출했습니다.`;
+                    break;
+                case 'loan':
+                    if (cell.name.includes('이자')) {
+                        const interest = Math.floor(player.loan * cell.interestRate);
+                        player.cash -= interest;
+                        message = `💸 대출 이자: ${interest.toLocaleString()} 지불.`;
+                    } else if (cell.effect === 'pay_loan') {
+                        if (player.loan > 0) {
+                            const payAmount = Math.min(200, player.cash, player.loan); // 최대 200 또는 현금/대출 잔액 중 최소값 상환
+                            player.cash -= payAmount;
+                            player.loan -= payAmount;
+                            message = `💰 대출 상환: ${payAmount.toLocaleString()} 상환. 잔액: ${player.loan.toLocaleString()}`;
+                        } else {
+                            message = `✅ 대출 잔액이 없습니다. 평범하게 넘어갑니다.`;
+                        }
+                    }
+                    break;
+                case 'event':
+                    if (cell.cash === 'random') {
+                        transactionAmount = Math.floor(Math.random() * 200) - 100; // -100 ~ +100
+                    } else {
+                        transactionAmount = cell.cash;
+                    }
+                    
+                    player.cash += transactionAmount;
+                    message = `✨ ${cell.name}: 현금 ${transactionAmount > 0 ? '+' : ''}${transactionAmount.toLocaleString()}`;
+                    break;
+            }
+
+            // 현금 부족 시 대출 증가 로직 (자동 대출)
+            if (player.cash < 0) { 
+                 const neededLoan = Math.abs(player.cash);
+                 player.loan += neededLoan;
+                 player.cash = 0;
+                 message += ` (현금 부족으로 ${neededLoan.toLocaleString()} 대출 발생!)`;
+            }
+            
+            // 턴 종료 처리
+            player.turn++;
+            updateStatus();
+            displayResult(message);
+
+            // 게임 종료 확인
+            if (player.turn > MAX_TURNS) {
+                rollBtn.disabled = true;
+                rollBtn.textContent = '게임 종료';
+                setTimeout(endGame, 1000);
+            }
+        }
+        
+        // 6. 상태창 업데이트
+        function updateStatus() {
+            // 순자산 계산: 현금 + (주식 수량 * 현재 주가) - 대출 원금
+            const netWorth = player.cash + (player.stock.qty * player.stock.price) - player.loan;
+            
+            cashEl.textContent = player.cash.toLocaleString();
+            stockStatusEl.textContent = `${player.stock.qty} 주 / ${player.stock.price.toLocaleString()}`;
+            loanEl.textContent = player.loan.toLocaleString();
+            netWorthEl.textContent = netWorth.toLocaleString();
+            turnEl.textContent = `${player.turn-1} / ${MAX_TURNS}`; // 턴은 행동 후 증가했으므로 -1
+        }
+        
+        // 7. 결과 애니메이션 표시
+        function displayResult(message) {
+            // 애니메이션 재시작을 위해 클래스 제거 후 다시 추가
+            resultDisplayEl.classList.remove('animate-result');
+            void resultDisplayEl.offsetWidth; // Reflow 강제
+            
+            resultDisplayEl.textContent = message;
+            resultDisplayEl.classList.add('animate-result');
+        }
+        
+        // 8. 게임 종료
+        function endGame() {
+            const finalNetWorth = player.cash + (player.stock.qty * player.stock.price) - player.loan;
+            // custom modal 대신 alert 사용 (Immersive 환경 제한으로)
+            alert(`🎉 게임 종료! ${MAX_TURNS}턴 동안 플레이했습니다. \n최종 순자산: ${finalNetWorth.toLocaleString()} \n게임을 다시 시작하려면 페이지를 새로고침하세요.`);
+        }
+        
+        // --- 이벤트 리스너 ---
+        rollBtn.addEventListener('click', rollDice);
+
+        // --- 초기화 ---
+        window.onload = initBoard;
+
+    </script>
+</body>
+</html>
